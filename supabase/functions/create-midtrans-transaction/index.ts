@@ -42,6 +42,10 @@ serve(async (req) => {
 
     const MIDTRANS_SERVER_KEY = Deno.env.get("MIDTRANS_SERVER_KEY");
     const MIDTRANS_CLIENT_KEY = Deno.env.get("MIDTRANS_CLIENT_KEY");
+    const MIDTRANS_CLIENT_KEY_SANDBOX = Deno.env.get(
+      "MIDTRANS_CLIENT_KEY_SANDBOX"
+    );
+    const MIDTRANS_IS_SANDBOX = Deno.env.get("MIDTRANS_IS_SANDBOX");
 
     if (!MIDTRANS_SERVER_KEY || !MIDTRANS_CLIENT_KEY) {
       return new Response(
@@ -66,13 +70,22 @@ serve(async (req) => {
       );
     }
 
-    // Determine Midtrans API URL (sandbox vs production based on key prefix)
+    // Determine Midtrans API URL (sandbox vs production based on explicit flag or key prefix)
     const serverKeyPrefix = MIDTRANS_SERVER_KEY.substring(0, 10);
     console.log("Server key prefix:", serverKeyPrefix);
-    const isSandbox = MIDTRANS_SERVER_KEY.startsWith("SB-");
+    const parsedSandboxFlag = MIDTRANS_IS_SANDBOX
+      ? ["1", "true", "yes", "y"].includes(MIDTRANS_IS_SANDBOX.toLowerCase())
+      : null;
+    const isSandbox =
+      parsedSandboxFlag ??
+      MIDTRANS_SERVER_KEY.startsWith("SB-") ||
+      MIDTRANS_SERVER_KEY.startsWith("Mid-server-");
     const midtransUrl = isSandbox
       ? "https://app.sandbox.midtrans.com/snap/v1/transactions"
       : "https://app.midtrans.com/snap/v1/transactions";
+    const midtransClientKey = isSandbox
+      ? MIDTRANS_CLIENT_KEY_SANDBOX || MIDTRANS_CLIENT_KEY
+      : MIDTRANS_CLIENT_KEY;
 
     const midtransOrderId = `${order_code}-${Date.now()}`;
 
@@ -171,7 +184,7 @@ serve(async (req) => {
       JSON.stringify({
         snap_token: result.token,
         redirect_url: result.redirect_url,
-        client_key: MIDTRANS_CLIENT_KEY,
+        client_key: midtransClientKey,
         is_sandbox: isSandbox,
       }),
       {
